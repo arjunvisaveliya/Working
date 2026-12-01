@@ -412,10 +412,4 @@ else:
     st.info("For first-time setup, click **Update data + scan**. After history is cached, use **Quick scan** for fast repeated scans.")
 
 with st.expander("Performance and data notes"):
-    st.write(f"""The old version made a separate Yahoo Finance request for every symbol and reopened SQLite repeatedly.
-    This version downloads tickers in parallel batches of {CHUNK_SIZE}, writes batches to SQLite, loads the selected universe in bulk,
-    and separates data refresh from signal calculation. The first Nifty 500 history download is necessarily slower; after the cache is
-    populated, Quick scan performs no network requests and should complete in seconds on a warm app instance.
-    The scanner needs roughly {HISTORY_YEARS} years of daily history for SMA 372. Yahoo Finance via yfinance is unofficial and can
-    throttle or return incomplete data. Streamlit-hosted local files may be cleared on app restarts, requiring a re-warm. Validate
-    15D bucket alignment and results against your chart before trading.""")
+    st.write(f"""The scanner downloads symbols in parallel batches of {CHUNK_SIZE} and reads the cache in bulk. Once historical data is initialized, the app refreshes the latest 12 calendar days once per India date when opened; use Refresh today to force another update. Daily OHLC prices are generally updated after market close and are not real-time. The initial history warm-up needs roughly {HISTORY_YEARS} years for SMA 372. Yahoo Finance via yfinance is unofficial and may throttle or return incomplete data. Streamlit Community Cloud does not guarantee local-file persistence, so a restart can clear SQLite and require another warm-up. This daily refresh is on app access, not an unattended scheduled job. For guaranteed unattended daily refresh, use a hosted database plus a scheduled worker. Validate candle alignment and results before trading.""")
