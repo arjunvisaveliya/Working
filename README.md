@@ -1,25 +1,26 @@
 # 15D SMA Bullish Reversal Scanner
 
-Local-first Streamlit app for NSE symbols.
+Streamlit scanner for NSE equities using 15-calendar-day candles and Low-based SMAs (6, 11, 23, 46, 93, 186, 372).
 
 ## Run locally
 ```bash
-python -m venv .venv
-source .venv/bin/activate
 pip install -r requirements.txt
 streamlit run app.py
 ```
 
-## Deploy
-Deploy this repository on Streamlit Community Cloud with `app.py` as the entry point.
+## Performance
+- Bulk Yahoo Finance downloads in parallel batches instead of one request per symbol.
+- Initial history is cached in SQLite.
+- Subsequent updates refresh only recent daily history.
+- Quick Scan reads the local cache and calculates signals without network calls.
+- Nifty 500 constituents are fetched from the Nifty Indices CSV endpoint; falls back to a Nifty 50 starter list if that feed is unavailable.
 
-## Signal rules
-- 15-calendar-day OHLC bars aggregated from Yahoo Finance daily history.
-- SMA periods: 6, 11, 23, 46, 93, 186, 372.
-- SMA source: 15D candle LOW.
-- Stage 1: completed 15D candle close below at least one SMA.
-- Stage 2: a subsequent completed 15D candle close above all seven SMAs.
-- Signal state resets after BUY.
+The initial 16-year history warm-up for 500 names will take longer than a scan. Warm-cache scans should be much faster. On Streamlit Community Cloud, local cache files may be lost after app restarts.
 
-## Important limitations
-Yahoo Finance through yfinance is an unofficial, changeable data source, subject to rate limits and provider terms. 15D aggregation anchor must be checked against TradingView because candle boundaries may differ. SMA 372 requires roughly 15 years of history. Free Streamlit hosting may not provide persistent local SQLite storage across restarts. This is a research prototype, not investment advice.
+## Signal logic
+1. A completed 15D candle closes below at least one Low-based SMA.
+2. A later completed 15D candle closes above all seven SMAs.
+3. Emit BUY once and reset the setup.
+
+## Data limitations
+Yahoo Finance via yfinance is unofficial, may be rate-limited or incomplete, and is not an exchange-licensed feed. Validate candle alignment and results against your chart before using signals.
