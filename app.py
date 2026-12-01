@@ -244,8 +244,17 @@ def evaluate(bars):
     low = x["Low"]
     sma = pd.concat({p: low.rolling(p, min_periods=p).mean() for p in PERIODS}, axis=1)
     valid = sma.notna().all(axis=1)
-    below_any = x["Close"].lt(sma).any(axis=1) & valid
-    above_all = x["Close"].gt(sma).all(axis=1) & valid
+    # Compare NumPy arrays explicitly: Series-vs-DataFrame alignment is ambiguous
+    # in recent pandas versions and raises a TypeError on Streamlit Cloud.
+    close_values = x["Close"].to_numpy(dtype=float).reshape(-1, 1)
+    sma_values = sma.to_numpy(dtype=float)
+    valid_values = valid.to_numpy(dtype=bool)
+    below_any = pd.Series(
+        (close_values < sma_values).any(axis=1) & valid_values, index=x.index
+    )
+    above_all = pd.Series(
+        (close_values > sma_values).all(axis=1) & valid_values, index=x.index
+    )
 
     armed = False
     setup_date = None
