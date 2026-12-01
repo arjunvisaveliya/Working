@@ -92,6 +92,22 @@ def init_db():
             open REAL, high REAL, low REAL, close REAL, volume REAL,
             PRIMARY KEY(symbol, trade_date))""")
         con.execute("CREATE INDEX IF NOT EXISTS idx_daily_symbol_date ON daily_cache(symbol, trade_date)")
+        con.execute("CREATE TABLE IF NOT EXISTS app_meta (key TEXT PRIMARY KEY, value TEXT NOT NULL)")
+
+
+def get_meta(key):
+    with db() as con:
+        row = con.execute("SELECT value FROM app_meta WHERE key=?", (key,)).fetchone()
+    return row[0] if row else None
+
+
+def set_meta(key, value):
+    with db() as con:
+        con.execute("INSERT OR REPLACE INTO app_meta(key,value) VALUES(?,?)", (key, str(value)))
+
+
+def india_today():
+    return pd.Timestamp.now(tz="Asia/Kolkata").date()
 
 
 def normalize_symbols(values):
@@ -294,7 +310,8 @@ def scan_universe(symbols, cache, anchor, progress):
 
 init_db()
 st.title("📈 15D SMA Bullish Reversal Scanner")
-st.caption("NSE stocks · 15-calendar-day candles · SMA source: Low · optimized bulk-data mode")
+st.markdown("""<style>.block-container{padding-top:1.6rem;max-width:1440px}[data-testid="stMetric"]{background:#1118270a;border:1px solid #94a3b833;padding:14px 16px;border-radius:14px}div.stButton>button{border-radius:10px;min-height:44px;font-weight:600}[data-testid="stTabs"] button{font-weight:600}</style>""", unsafe_allow_html=True)
+st.caption("NSE · Nifty 500 · 15-calendar-day candles · Low-based SMAs")
 
 nifty500, universe_source = get_nifty500()
 with st.sidebar:
@@ -327,11 +344,26 @@ m1.metric("Selected stocks", len(symbols))
 m2.metric("Stocks cached", cached_count)
 m3.metric("Stocks needing history", max(0, len(symbols) - cached_count))
 
-left, right = st.columns(2)
+today_ist = india_today()
+last_refresh = get_meta("last_daily_refresh")
+auto_refresh_due = last_refresh != today_ist.isoformat() and cached_count > 0
+left, middle, right = st.columns([1.25, 1, 1])
 with left:
-    update = st.button("⚡ Update data + scan", type="primary", use_container_width=True)
+    update = st.button("⚡ Update history + scan", type="primary", use_container_width=True)
+with middle:
+    quick = st.button("🚀 Quick scan", use_container_width=True)
 with right:
-    quick = st.button("🚀 Quick scan (cached data)", use_container_width=True)
+    force_refresh = st.button("↻ Refresh today", use_container_width=True)
+if auto_refresh_due:
+    st.info("Daily data refresh is due. Updating recent prices and recalculating the scanner…")
+if (auto_refresh_due or force_refresh) and symbols and cached_count > 0:
+    bar = st.progress(0, text="Refreshing latest daily prices…")
+    recent_start = (today_ist - timedelta(days=12)).isoformat()
+    bulk_download(symbols, recent_start, progress=bar, label="Daily refresh")
+    set_meta("last_daily_refresh", today_ist.isoformat())
+    bar.empty()
+    st.success("Daily prices refreshed: " + today_ist.strftime("%d %b %Y"))
+    quick = True
 
 if update and symbols:
     bar = st.progress(0, text="Preparing bulk data update…")
@@ -344,7 +376,8 @@ if update and symbols:
     recent_start = (date.today() - timedelta(days=75)).isoformat()
     bulk_download(symbols, recent_start, progress=bar, label="Recent data refresh")
     bar.empty()
-    st.success("Market data cache updated.")
+    set_meta("last_daily_refresh", today_ist.isoformat())
+    st.success("Historical cache and latest daily prices updated.")
     quick = True
 
 if quick and symbols:
@@ -365,7 +398,7 @@ if "scan_results" in st.session_state:
     c2.metric("BUY signals", len(buys))
     c3.metric("Waiting", len(waiting))
     c4.metric("Data unavailable", int((df["Status"] == "DATA UNAVAILABLE").sum()))
-    st.caption(f"Last scan: {st.session_state.get('last_scan', '—')}")
+    st.caption(f"Last scan: {st.session_state.get('last_scan', '—')} · Daily data refresh: {get_meta('last_daily_refresh') or 'Not yet refreshed'}")
     t1, t2, t3 = st.tabs(["All stocks", "BUY signals", "Waiting"])
     with t1:
         st.dataframe(df, use_container_width=True, hide_index=True)
